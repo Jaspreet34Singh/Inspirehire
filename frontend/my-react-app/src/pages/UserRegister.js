@@ -3,17 +3,20 @@ import { Formik, Form, Field, ErrorMessage } from "formik";
 import * as Yup from "yup";
 import axios from "axios";
 import "bootstrap/dist/css/bootstrap.min.css";
+import Swal from "sweetalert2"
+import { useNavigate } from "react-router-dom";
 
 const UserRegister = () => {
   const [imagePreview, setImagePreview] = useState(null); // For previewing the image
-
+  
+  const navigate = useNavigate();
   const initialValues = {
     name: "",
     email: "",
     password: "",
     Phone: "",
     DateOfBirth: "",
-    image: "", // We'll store only the image name (file name) here
+    image: null, // Store the actual file object
   };
 
   const validationSchema = Yup.object({
@@ -28,14 +31,50 @@ const UserRegister = () => {
       .matches(/^\d{10}$/, "Phone number must be exactly 10 digits")
       .required("Phone number is required"),
     DateOfBirth: Yup.date().required("Date of birth is required"),
-    image: Yup.string().required("Image name is required"), // Store only the image name
+    image: Yup.mixed().required("Image is required"),
   });
 
   const handleSubmit = async (values, { setSubmitting, setErrors }) => {
     try {
-      // Send form data (only the name/path, not the file itself)
-      const response = await axios.post("http://localhost:3000/register/form-data/submit", values);
-      alert(response.data.message);
+      const formData = new FormData();
+      formData.append("name", values.name);
+      formData.append("email", values.email);
+      formData.append("password", values.password);
+      formData.append("Phone", values.Phone);
+      formData.append("DateOfBirth", values.DateOfBirth);
+      formData.append("image", values.image); // Attach the file
+
+      // Send the form data with the image file
+      const response = await axios.post("http://localhost:3000/register/form-data/submit", formData, {
+        headers: { "Content-Type": "multipart/form-data" }, // Ensure file upload works
+      });
+
+      // Once the user is registered the previous token will be removed
+      localStorage.removeItem("token");    // Remove JWT Token
+      localStorage.removeItem("userRole"); // Remove Role
+      localStorage.removeItem("User_ID"); 
+
+      const response2 = await axios.post("http://localhost:3000/auth/login", {
+        email: values.email,
+        password: values.password,
+      })
+
+      // Store token in localStorage
+      localStorage.setItem("token", response2.data.token);
+      localStorage.setItem("userRole", response2.data.user.role);
+      localStorage.setItem("User_ID", response2.data.user.id);
+
+      Swal.fire({
+        title: "Success!",
+        text: `User registered successfully! Your User ID is ${response.data.userId}`,
+        icon: "success",
+        confirmButtonText: "OK"
+      }).then((result) => {
+        if (result.isConfirmed) {
+          navigate("/applicantPreferrence"); 
+        }
+      });
+      
     } catch (error) {
       setErrors({ submit: error.response?.data?.message || "Error registering user" });
     }
@@ -46,9 +85,9 @@ const UserRegister = () => {
     <div className="container md-4">
       <div className="row justify-content-center">
         <div className="col-md-6">
-          <h2 className="mb-4">User Registration</h2>
+        <h1 className="fw-bold text-black">User Registration</h1>
           <Formik initialValues={initialValues} validationSchema={validationSchema} onSubmit={handleSubmit}>
-            {({ setFieldValue, isSubmitting, values, errors }) => (
+            {({ setFieldValue, isSubmitting, errors }) => (
               <Form>
                 <div className="mb-3">
                   <label className="form-label">Name</label>
@@ -85,11 +124,13 @@ const UserRegister = () => {
                   <input
                     type="file"
                     className="form-control"
+                    accept="image/*"
+                    
+                    // This will show the epreview of the image inserted just now
                     onChange={(event) => {
                       const file = event.target.files[0];
                       if (file) {
-                        const fileName = file.name; // Get the file name (not the full path)
-                        setFieldValue("image", fileName); // Store file name
+                        setFieldValue("image", file); // Store the file object
                         setImagePreview(URL.createObjectURL(file)); // Display preview
                       }
                     }}
